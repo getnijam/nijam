@@ -89,11 +89,14 @@ Copy both files off the machine, and keep a copy of `.env` (with `SECRET_ENCRYPT
 Back up Postgres first, because the API migrates the database when it starts and migrations only move forward.
 
 ```bash
+git pull
 docker compose pull
 docker compose up -d
 ```
 
-To upgrade on your own schedule, pin `NIJAM_VERSION` in `.env` to a release and change it when you are ready.
+`docker-compose.yml` names the release your instance runs. `git pull` moves it to the newest release, along with any change that release needs in the Compose file, so until you pull, the instance stays where it is. Afterwards, compare `.env.example` with your `.env` for new settings.
+
+If you set `NIJAM_VERSION` in `.env`, it wins over the Compose file: change it or remove it.
 
 ## Use your own Postgres or bucket
 
