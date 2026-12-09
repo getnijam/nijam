@@ -1,0 +1,104 @@
+# Nijam, self-hosted: the API, the dashboard, Postgres and object storage.
+#
+#   cp .env.example .env
+#   docker compose up -d
+#
+# Dashboard: http://localhost:3000   API: http://localhost:8787
+# Settings live in .env (see .env.example). Guide: https://docs.nijam.dev/self-hosting/deploy/
+#
+# There is no reverse proxy here. On a domain, put your own proxy or load balancer in
+# front of `web` (3000), `api` (8787) and, if you keep it, `storage` (9000), and end
+# TLS there.
+
+name: nijam
+
+services:
+  # Accounts, organizations, projects, runs and test results. Any Postgres 14+ works:
+  # to use your own, set DATABASE_URL in .env and remove this service (and the `db`
+  # entry under `api.depends_on`).
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nijam
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nijam}
+      POSTGRES_DB: nijam
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nijam -d nijam"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # S3-compatible object storage for traces, screenshots and videos: the Versity S3
+  # Gateway (Apache 2.0) serving a folder of the `storage-data` volume. Browsers
+  # download artifacts straight from it, which is why its port is published. To use
+  # AWS S3, Cloudflare R2, Google Cloud Storage or Azure instead, set the storage
+  # variables in .env and remove this service (and the `storage` entry under
+  # `api.depends_on`).
+  storage:
+    image: versity/versitygw:v1.12.0
+    restart: unless-stopped
+    # A bucket is a folder under /data. Create it on first start, then serve.
+    entrypoint: ["sh", "-c", "mkdir -p \"/data/$$BUCKET\" && exec versitygw posix /data"]
+    environment:
+      BUCKET: ${S3_BUCKET:-nijam}
+      ROOT_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-nijam}
+      ROOT_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-nijam-storage-secret}
+      VGW_PORT: ":9000"
+      VGW_ALLOW_ANY_REGION: "true"
+    ports:
+      - "${STORAGE_PORT:-9000}:9000"
+    volumes:
+      - storage-data:/data
+
+  # The API. Reporters and the dashboard talk to it. It applies database migrations
+  # every time it starts, so an upgrade is `docker compose pull && docker compose up -d`.
+  api:
+    image: ghcr.io/getnijam/api:${NIJAM_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_started
+    # Everything in .env reaches the API, so any setting from the configuration
+    # reference (limits, single sign-on, email, integrations) can simply be added there.
+    env_file:
+      - .env
+    environment:
+      PORT: "8787"
+      WEB_URL: ${WEB_URL:-http://localhost:3000}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:8787}
+      DATABASE_URL: ${DATABASE_URL:-postgres://nijam:${POSTGRES_PASSWORD:-nijam}@db:5432/nijam}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://storage:9000}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
+      S3_BUCKET: ${S3_BUCKET:-nijam}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-nijam}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-nijam-storage-secret}
+    ports:
+      - "${API_PORT:-8787}:8787"
+
+  # The dashboard. The only thing it needs to know is where the API is.
+  web:
+    image: ghcr.io/getnijam/web-app:${NIJAM_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:8787}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+# Your data. Back these up.
+#
+#   db-data       everything except artifact files: accounts, organizations, projects,
+#                 API keys, runs and test results.
+#                   docker compose exec -T db pg_dump -U nijam nijam > nijam-backup.sql
+#   storage-data  the artifact files: traces, screenshots, videos, avatars and logos.
+#
+# `docker compose down` keeps both. `docker compose down -v` deletes both, for good.
+volumes:
+  db-data:
+  storage-data:
