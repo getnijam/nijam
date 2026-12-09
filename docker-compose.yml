@@ -54,9 +54,13 @@ services:
       - storage-data:/data
 
   # The API. Reporters and the dashboard talk to it. It applies database migrations
-  # every time it starts, so an upgrade is `docker compose pull && docker compose up -d`.
+  # every time it starts, so an upgrade is `git pull`, then
+  # `docker compose pull && docker compose up -d`.
+  #
+  # Both images run the release this file names. `git pull` in this repository moves
+  # it to the newest release; NIJAM_VERSION in .env overrides it.
   api:
-    image: ghcr.io/getnijam/api:${NIJAM_VERSION:-latest}
+    image: ghcr.io/getnijam/api:${NIJAM_VERSION:-0.1.2}
     restart: unless-stopped
     depends_on:
       db:
@@ -82,7 +86,7 @@ services:
 
   # The dashboard. The only thing it needs to know is where the API is.
   web:
-    image: ghcr.io/getnijam/web-app:${NIJAM_VERSION:-latest}
+    image: ghcr.io/getnijam/web-app:${NIJAM_VERSION:-0.1.2}
     restart: unless-stopped
     depends_on:
       - api
