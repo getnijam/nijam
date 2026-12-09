@@ -75,6 +75,15 @@ Back up Postgres with:
 docker compose exec -T db pg_dump -U nijam nijam > nijam-backup.sql
 ```
 
+Back up storage with an archive that keeps extended attributes, where the storage server records each file's content type:
+
+```bash
+docker run --rm --volumes-from "$(docker compose ps -q storage)" -v "$PWD":/backup \
+  postgres:17 tar --xattrs --xattrs-include='*' -czf /backup/nijam-storage.tar.gz -C /data .
+```
+
+Copy both files off the machine, and keep a copy of `.env` (with `SECRET_ENCRYPTION_KEY`) somewhere safe: without the key, a restored database cannot read two-factor keys or Slack and GitLab tokens. For a team, we recommend a managed Postgres and bucket instead, so the machine holds nothing. [Running it for a team](https://docs.nijam.dev/self-hosting/running-for-a-team/) covers both, and restoring onto a new machine.
+
 ## Upgrade
 
 Back up Postgres first, because the API migrates the database when it starts and migrations only move forward.
@@ -104,4 +113,4 @@ Changing either later does not move existing data. Choose before your team start
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The license covers the code, not the Nijam name or logo: see [TRADEMARKS.md](TRADEMARKS.md).
