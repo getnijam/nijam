@@ -99,6 +99,8 @@ services:
 #   storage-data  the artifact files: traces, screenshots, videos, avatars and logos.
 #
 # `docker compose down` keeps both. `docker compose down -v` deletes both, for good.
+# Backups, restoring and the setup we recommend for a team:
+# https://docs.nijam.dev/self-hosting/running-for-a-team/
 volumes:
   db-data:
   storage-data:
